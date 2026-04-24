@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GoPiGo3 Control Panel</title>
+  <script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:sans-serif;background:#0f0f1a;color:#e0e0e0}
+    header{background:#1a1a2e;color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2a2a4a}
+    header h1{font-size:18px;font-weight:500}
+    .badge{padding:4px 12px;border-radius:20px;font-size:12px;font-weight:500}
+    .badge-ok{background:#1b4332;color:#69ff47;border:1px solid #2d6a4f}
+    .badge-off{background:#2a2a3a;color:#888;border:1px solid #3a3a5a}
+    .badge-warn{background:#3a2a00;color:#ffd700;border:1px solid #5a4a00}
+    .container{max-width:1100px;margin:16px auto;padding:0 16px;display:grid;gap:14px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+    .card{background:#1a1a2e;border-radius:10px;border:1px solid #2a2a4a;padding:14px 18px}
+    .card-title{font-size:10px;font-weight:600;color:#5a5a8a;text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px}
+    .metric{font-size:22px;font-weight:500;color:#a0c4ff;font-family:monospace}
+    .metric-sub{font-size:11px;color:#5a5a8a;margin-top:2px}
+    .cam-wrap{width:100%;aspect-ratio:4/3;background:#0a0a14;border-radius:8px;border:1px solid #2a2a4a;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative}
+    .cam-wrap img{width:100%;height:100%;object-fit:cover;display:none}
+    .cam-placeholder{color:#3a3a5a;font-size:13px;text-align:center;padding:20px}
+    .cam-overlay{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:4px;font-size:11px;color:#69ff47}
+    .dpad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:5px;margin:0 auto;width:fit-content}
+    .dpad-btn{width:52px;height:52px;border:1px solid #3a3a5a;border-radius:8px;background:#12122a;cursor:pointer;font-size:20px;display:flex;align-items:center;justify-content:center;user-select:none;color:#a0a0c0;transition:background .08s,transform .08s}
+    .dpad-btn:active,.dpad-btn.active{background:#2a2a6a;color:#a0c4ff;transform:scale(.93)}
+    .dpad-stop{background:#2a0a0a;border-color:#5a2a2a;color:#ff6b6b;font-size:14px;font-weight:600}
+    .empty{visibility:hidden;width:52px;height:52px}
+    .speed-row{display:flex;align-items:center;gap:10px;margin-top:12px}
+    .speed-row label{font-size:12px;color:#5a5a8a;white-space:nowrap}
+    input[type=range]{flex:1;-webkit-appearance:none;height:4px;border-radius:2px;background:#3a3a5a;outline:none}
+    input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#a0c4ff;cursor:pointer}
+    .speed-val{font-size:12px;color:#a0c4ff;font-family:monospace;min-width:60px;text-align:right}
+    .arena{position:relative;width:100%;aspect-ratio:1;background:#0d1117;border-radius:8px;border:2px solid #2a2a4a;overflow:hidden}
+    .robot{position:absolute;width:16px;height:16px;border-radius:50%;background:#378ADD;border:2px solid #a0c4ff;transform:translate(-50%,-50%);transition:left .3s,top .3s;z-index:3}
+    .cube{position:absolute;width:11px;height:11px;border-radius:2px;transform:translate(-50%,-50%);z-index:2}
+    .drop{position:absolute;width:20px;height:20px;border-radius:50%;border:2px dashed #388E3C;transform:translate(-50%,-50%);left:50%;top:50%;z-index:1}
+    .btn{width:100%;padding:10px;border-radius:8px;border:1px solid #3a3a5a;background:#12122a;cursor:pointer;font-size:13px;font-weight:500;margin-bottom:8px;color:#c0c0e0;transition:background .15s}
+    .btn:hover{background:#1e1e3e}
+    .btn-start{border-color:#2d6a4f;color:#69ff47;background:#0a1a0a}
+    .btn-pause{border-color:#5a4a00;color:#ffd700;background:#1a1400}
+    .btn-danger{border-color:#6a2020;color:#ff6b6b;background:#1a0a0a}
+    .node-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #1e1e3a;font-size:12px;color:#8080a0}
+    .node-row:last-child{border:none}
+    .log{background:#080810;color:#69ff47;font-family:monospace;font-size:11px;border-radius:8px;border:1px solid #1a1a3a;padding:10px;height:120px;overflow-y:auto}
+    .log-warn{color:#ffd700}.log-err{color:#ff6b6b}.log-ok{color:#69ff47}.log-info{color:#a0c4ff}
+    .detected-box{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px}
+    .color-swatch{width:12px;height:12px;border-radius:2px;flex-shrink:0}
+    .kbd{background:#1e1e3e;border:1px solid #3a3a5a;border-radius:3px;padding:1px 5px;font-size:10px;font-family:monospace;color:#a0a0c0}
+    .connect-btn{padding:6px 16px;border-radius:8px;border:1px solid #3a3a6a;background:#12122a;color:#a0c4ff;cursor:pointer;font-size:12px;font-weight:500}
+    .connect-btn:hover{background:#1e1e4a}
+    .wall-indicator{display:inline-block;padding:3px 10px;border-radius:4px;font-size:11px;font-weight:600}
+    .wall-safe{background:#1b4332;color:#69ff47}
+    .wall-danger{background:#4a0a0a;color:#ff6b6b}
+    .color-select{display:flex;gap:6px;margin:8px 0}
+    .color-opt{padding:6px 14px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;border:2px solid transparent;opacity:.5;transition:all .15s}
+    .color-opt.selected{opacity:1;border-color:#fff;transform:scale(1.05)}
+  </style>
+</head>
+<body>
+<header>
+  <h1>GoPiGo3 — Control Panel</h1>
+  <div style="display:flex;align-items:center;gap:10px">
+    <span style="font-size:11px;color:#5a5a8a">raspi-400 · 11.255.255.204</span>
+    <span class="badge badge-off" id="conn-badge">Deconnecte</span>
+    <button class="connect-btn" onclick="toggleConnect()" id="conn-btn">Connecter</button>
+  </div>
+</header>
+<div class="container">
+  <div class="row-3">
+    <div class="card"><div class="card-title">Position X</div><div class="metric" id="px">0.00</div><div class="metric-sub">metres</div></div>
+    <div class="card"><div class="card-title">Position Y</div><div class="metric" id="py">0.00</div><div class="metric-sub">metres</div></div>
+    <div class="card"><div class="card-title">Orientation</div><div class="metric" id="pth">0.0</div><div class="metric-sub">degres</div></div>
+  </div>
+  <div class="row">
+    <div class="card">
+      <div class="card-title">Flux camera</div>
+      <div class="cam-wrap">
+        <div class="cam-placeholder" id="cam-placeholder">Camera non connectee</div>
+        <img id="cam-img" alt="Camera"><div class="cam-overlay" id="cam-overlay" style="display:none">LIVE</div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn" style="margin:0;flex:1;font-size:12px" onclick="connectCamera()">Connecter camera</button>
+        <button class="btn" style="margin:0;flex:1;font-size:12px" onclick="disconnectCamera()">Deconnecter</button>
+      </div>
+    </div>
+    <div style="display:grid;gap:14px">
+      <div class="card">
+        <div class="card-title">Controle manuel</div>
+        <div class="dpad">
+          <div class="empty"></div>
+          <div class="dpad-btn" id="bf" onmousedown="startCmd('fwd')" onmouseup="stopCmd()" ontouchstart="startCmd('fwd')" ontouchend="stopCmd()">&#9650;</div>
+          <div class="empty"></div>
+          <div class="dpad-btn" id="bl" onmousedown="startCmd('left')" onmouseup="stopCmd()" ontouchstart="startCmd('left')" ontouchend="stopCmd()">&#9664;</div>
+          <div class="dpad-btn dpad-stop" onmousedown="hardStop()">&#9632;</div>
+          <div class="dpad-btn" id="br" onmousedown="startCmd('right')" onmouseup="stopCmd()" ontouchstart="startCmd('right')" ontouchend="stopCmd()">&#9654;</div>
+          <div class="empty"></div>
+          <div class="dpad-btn" id="bb" onmousedown="startCmd('bwd')" onmouseup="stopCmd()" ontouchstart="startCmd('bwd')" ontouchend="stopCmd()">&#9660;</div>
+          <div class="empty"></div>
+        </div>
+        <div class="speed-row">
+          <label>Vitesse</label>
+          <input type="range" min="0.05" max="0.4" step="0.05" value="0.2" oninput="setSpeed(this.value)">
+          <span class="speed-val" id="spd">0.20 m/s</span>
+        </div>
+        <div style="margin-top:8px;font-size:11px;color:#3a3a6a">
+          <kbd class="kbd">fleches</kbd> bouger &nbsp; <kbd class="kbd">Espace</kbd> stop
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Arena 2.4m x 2.4m</div>
+        <div class="arena">
+          <div class="drop"></div>
+          <div class="cube" style="background:#e53935;left:20%;top:30%"></div>
+          <div class="cube" style="background:#43a047;left:72%;top:65%"></div>
+          <div class="cube" style="background:#1e88e5;left:50%;top:18%"></div>
+          <div class="cube" style="background:#f9a825;left:35%;top:55%"></div>
+          <div class="robot" id="robot" style="left:50%;top:92%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="card">
+      <div class="card-title">Mission automatique</div>
+      <div class="card-title" style="margin-top:4px">1. Choisis la couleur</div>
+      <div class="color-select">
+        <div class="color-opt selected" style="background:#c62828;color:#fff" onclick="selectMissionColor(this,'rouge')">Rouge</div>
+        <div class="color-opt" style="background:#2e7d32;color:#fff" onclick="selectMissionColor(this,'vert')">Vert</div>
+        <div class="color-opt" style="background:#1565c0;color:#fff" onclick="selectMissionColor(this,'bleu')">Bleu</div>
+        <div class="color-opt" style="background:#f9a825;color:#000" onclick="selectMissionColor(this,'jaune')">Jaune</div>
+      </div>
+      <div class="card-title" style="margin-top:8px">2. Lance la mission</div>
+      <button class="btn btn-start" id="btn-mission" onclick="toggleMission()">&#9654; Lancer la mission</button>
+      <button class="btn btn-danger" onclick="emergencyStop()">&#11035; Arret d'urgence</button>
+      <div class="card-title" style="margin-top:12px">Statut</div>
+      <div style="font-size:13px;color:#a0c4ff;font-weight:500" id="mission-status">En attente — choisis une couleur et lance</div>
+      <div class="card-title" style="margin-top:12px">Detection</div>
+      <div class="detected-box">
+        <div class="color-swatch" id="swatch" style="background:#2a2a4a"></div>
+        <span id="det-label" style="color:#8080a0">Aucun cube</span>
+      </div>
+      <div style="margin-top:8px">
+        <span class="card-title">Murs</span>
+        <span class="wall-indicator wall-safe" id="wall-badge">OK</span>
+      </div>
+      <div style="margin-top:8px">
+        <span class="card-title">ArUco</span>
+        <span class="wall-indicator wall-safe" id="aruco-badge">Aucun</span>
+      </div>
+      <div style="margin-top:8px">
+        <span class="card-title">Cubes deposes</span>
+        <span style="font-size:14px;color:#69ff47;font-weight:600" id="cubes-count">0</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Noeuds ROS2</div>
+      <div class="node-row"><span>odometry_node</span><span class="badge badge-off" id="n-odom">inactif</span></div>
+      <div class="node-row"><span>color_detector</span><span class="badge badge-off" id="n-det">inactif</span></div>
+      <div class="node-row"><span>cube_mission</span><span class="badge badge-off" id="n-mis">inactif</span></div>
+      <div class="node-row"><span>camera/flux</span><span class="badge badge-off" id="n-stream">inactif</span></div>
+      <div class="card-title" style="margin-top:14px">Journal</div>
+      <div class="log" id="log"></div>
+      <button onclick="clearLog()" style="margin-top:6px;font-size:10px;color:#3a3a6a;background:none;border:none;cursor:pointer;width:100%;text-align:right">Effacer</button>
+    </div>
+  </div>
+</div>
+<script>
+var connected=false,missionRunning=false,cmdInterval=null,linearSpeed=0.20,angularSpeed=0.8;
+var ros=null,cmdVelTopic=null,missionTopic=null;
+var selectedColor='rouge';
+var cubesTotal=0;
+
+function addLog(m,t){var now=new Date().toLocaleTimeString('fr-FR');var el=document.getElementById('log');var d=document.createElement('div');d.className=t?'log-'+t:'log-info';d.textContent='['+now+'] '+m;el.appendChild(d);if(el.children.length>300)el.removeChild(el.firstChild);el.scrollTop=el.scrollHeight}
+function clearLog(){document.getElementById('log').innerHTML=''}
+function setBadge(id,t,c){var el=document.getElementById(id);if(el){el.textContent=t;el.className='badge '+c}}
+
+function connectCamera(){var img=document.getElementById('cam-img');var ph=document.getElementById('cam-placeholder');var ov=document.getElementById('cam-overlay');img.src='/camera?'+Date.now();img.style.display='block';ph.style.display='none';ov.style.display='block';setBadge('n-stream','actif','badge-ok');addLog('Camera connectee','ok');img.onerror=function(){disconnectCamera();addLog('Erreur camera','err')}}
+function disconnectCamera(){var img=document.getElementById('cam-img');var ph=document.getElementById('cam-placeholder');var ov=document.getElementById('cam-overlay');img.src='';img.style.display='none';ph.style.display='block';ov.style.display='none';setBadge('n-stream','inactif','badge-off');addLog('Camera deconnectee','warn')}
+
+function toggleConnect(){if(connected)disconnect();else connect()}
+function connect(){addLog('Connexion a rosbridge...','');if(typeof ROSLIB==='undefined'){addLog('ROSLIB non charge !','err');return}ros=new ROSLIB.Ros({url:'ws://11.255.255.204:9090'});ros.on('connection',function(){connected=true;setBadge('conn-badge','Connecte','badge-ok');document.getElementById('conn-btn').textContent='Deconnecter';addLog('Connecte !','ok');setupTopics();setBadge('n-odom','actif','badge-ok')});ros.on('error',function(){addLog('Impossible de joindre rosbridge','err');setBadge('conn-badge','Erreur','badge-warn')});ros.on('close',function(){connected=false;cmdVelTopic=null;missionTopic=null;setBadge('conn-badge','Deconnecte','badge-off');document.getElementById('conn-btn').textContent='Connecter';addLog('Connexion fermee','warn')})}
+function disconnect(){hardStop();if(ros)ros.close()}
+
+function setupTopics(){
+cmdVelTopic=new ROSLIB.Topic({ros:ros,name:'/cmd_vel',messageType:'geometry_msgs/Twist'});
+missionTopic=new ROSLIB.Topic({ros:ros,name:'/mission_ctrl',messageType:'std_msgs/String'});
+var odom=new ROSLIB.Topic({ros:ros,name:'/odom',messageType:'nav_msgs/Odometry'});
+odom.subscribe(function(msg){var x=msg.pose.pose.position.x;var y=msg.pose.pose.position.y;var q=msg.pose.pose.orientation;var th=Math.atan2(2*(q.w*q.z),1-2*q.z*q.z);document.getElementById('px').textContent=x.toFixed(2);document.getElementById('py').textContent=y.toFixed(2);document.getElementById('pth').textContent=(th*180/Math.PI).toFixed(1);updateArena(x,y)});
+var cubeDet=new ROSLIB.Topic({ros:ros,name:'/cube_detection',messageType:'std_msgs/String'});
+cubeDet.subscribe(function(msg){try{var d=JSON.parse(msg.data);var label=document.getElementById('det-label');var swatch=document.getElementById('swatch');if(d.detected){label.textContent=d.color+' (aire: '+d.area+')';label.style.color='#69ff47';var colors={rouge:'#e53935',vert:'#43a047',bleu:'#1e88e5',jaune:'#f9a825'};swatch.style.background=colors[d.color]||'#888';setBadge('n-det','actif','badge-ok')}else{label.textContent='Aucun cube';label.style.color='#8080a0';swatch.style.background='#2a2a4a'}}catch(e){}});
+var wallDet=new ROSLIB.Topic({ros:ros,name:'/wall_detection',messageType:'std_msgs/String'});
+wallDet.subscribe(function(msg){try{var d=JSON.parse(msg.data);var b=document.getElementById('wall-badge');if(d.wall_detected){b.textContent='MUR '+d.wall_position.toUpperCase();b.className='wall-indicator wall-danger'}else{b.textContent='OK';b.className='wall-indicator wall-safe'}}catch(e){}});
+var arucoDet=new ROSLIB.Topic({ros:ros,name:'/aruco_detection',messageType:'std_msgs/String'});
+arucoDet.subscribe(function(msg){try{var d=JSON.parse(msg.data);var b=document.getElementById('aruco-badge');if(d.aruco_detected){b.textContent='#'+d.aruco_id+' ('+d.aruco_color+')';b.className='wall-indicator wall-danger'}else{b.textContent='Aucun';b.className='wall-indicator wall-safe'}}catch(e){}});
+var missionStatus=new ROSLIB.Topic({ros:ros,name:'/mission_status',messageType:'std_msgs/String'});
+missionStatus.subscribe(function(msg){document.getElementById('mission-status').textContent=msg.data;addLog('Mission: '+msg.data,'info');if(msg.data.indexOf('depose')>=0){cubesTotal++;document.getElementById('cubes-count').textContent=cubesTotal}});
+addLog('Topics abonnes','ok')}
+
+function publishTwist(lx,az){if(!cmdVelTopic)return;cmdVelTopic.publish(new ROSLIB.Message({linear:{x:lx,y:0,z:0},angular:{x:0,y:0,z:az}}))}
+function publishMission(cmd){if(!missionTopic){addLog('Non connecte !','warn');return}missionTopic.publish(new ROSLIB.Message({data:cmd}));addLog('Mission ctrl: '+cmd,'info')}
+function hardStop(){clearInterval(cmdInterval);cmdInterval=null;clearHighlight();publishTwist(0,0);var n=0;var si=setInterval(function(){publishTwist(0,0);n++;if(n>=5)clearInterval(si)},80)}
+
+var CMDS={fwd:function(){return[linearSpeed,0]},bwd:function(){return[-linearSpeed,0]},left:function(){return[0,angularSpeed]},right:function(){return[0,-angularSpeed]}};
+function startCmd(dir){if(!connected){addLog('Connecte-toi !','warn');return}clearInterval(cmdInterval);highlightBtn(dir);var v=CMDS[dir]();publishTwist(v[0],v[1]);cmdInterval=setInterval(function(){var v=CMDS[dir]();publishTwist(v[0],v[1])},100)}
+function stopCmd(){hardStop()}
+function highlightBtn(d){clearHighlight();var m={fwd:'bf',bwd:'bb',left:'bl',right:'br'};if(m[d])document.getElementById(m[d]).classList.add('active')}
+function clearHighlight(){['bf','bb','bl','br'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.remove('active')})}
+function setSpeed(v){linearSpeed=parseFloat(v);document.getElementById('spd').textContent=linearSpeed.toFixed(2)+' m/s'}
+function updateArena(rx,ry){var d=document.getElementById('robot');d.style.left=Math.min(Math.max((rx/2.4)*100,2),98)+'%';d.style.top=Math.min(Math.max(100-(ry/2.4)*100,2),98)+'%'}
+
+function selectMissionColor(el,color){selectedColor=color;document.querySelectorAll('.color-opt').forEach(function(e){e.classList.remove('selected')});el.classList.add('selected');addLog('Couleur selectionnee : '+color,'ok');document.getElementById('mission-status').textContent='Pret — couleur : '+color}
+
+function toggleMission(){
+if(!connected){addLog('Connecte-toi !','warn');return}
+missionRunning=!missionRunning;
+var btn=document.getElementById('btn-mission');
+if(missionRunning){
+  publishMission('start:'+selectedColor);
+  btn.textContent='Pause mission';btn.className='btn btn-pause';
+  document.getElementById('mission-status').textContent='Mission en cours — '+selectedColor;
+  setBadge('n-mis','actif','badge-ok');setBadge('n-det','actif','badge-ok');
+  addLog('Mission demarree : '+selectedColor,'ok')
+}else{
+  publishMission('pause');hardStop();
+  btn.textContent='\u25B6 Lancer la mission';btn.className='btn btn-start';
+  document.getElementById('mission-status').textContent='Mission en pause';
+  setBadge('n-mis','pause','badge-warn');addLog('Mission en pause','warn')
+}}
+
+function emergencyStop(){missionRunning=false;publishMission('stop');hardStop();var btn=document.getElementById('btn-mission');btn.textContent='\u25B6 Lancer la mission';btn.className='btn btn-start';document.getElementById('mission-status').textContent='ARRET D\'URGENCE !';setBadge('n-mis','inactif','badge-off');setBadge('n-det','inactif','badge-off');addLog('!!! ARRET D\'URGENCE !!!','err')}
+
+document.addEventListener('keydown',function(e){var m={ArrowUp:'fwd',ArrowDown:'bwd',ArrowLeft:'left',ArrowRight:'right'};if(m[e.key]){e.preventDefault();startCmd(m[e.key])}if(e.key===' '){e.preventDefault();hardStop()}});
+document.addEventListener('keyup',function(e){if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))hardStop()});
+
+addLog('Interface prete','ok');
+addLog('1. Connecter au robot','warn');
+addLog('2. Connecter camera','warn');
+addLog('3. Choisir une couleur et lancer la mission','warn');
+</script>
+</body>
+</html>
